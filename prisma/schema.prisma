@@ -1,0 +1,60 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  userId        Int            @id
+  username      String
+  schedules     Schedule[]
+  availabilities Availability[]
+  comments       Comment[]
+}
+
+model Schedule {
+  scheduleId   String      @id @default(uuid())
+  scheduleName String
+  memo         String
+  createdBy    Int
+  updatedAt    DateTime
+  user         User        @relation(fields: [createdBy], references: [userId])
+  candidates   Candidate[]
+  comments     Comment[]
+}
+
+model Candidate {
+  candidateId    Int            @id @default(autoincrement())
+  candidateName  String
+  scheduleId     String
+  schedule       Schedule       @relation(fields: [scheduleId], references: [scheduleId])
+  availabilities Availability[]
+}
+
+model Availability {
+  scheduleId   String
+  candidateId  Int
+  userId       Int
+  availability Int      @default(0)
+  candidate    Candidate @relation(fields: [candidateId], references: [candidateId])
+  user         User      @relation(fields: [userId], references: [userId])
+
+  @@id([candidateId, userId], name: "availabilityCompositeId")
+}
+
+model Comment {
+  scheduleId String
+  userId     Int
+  comment    String
+  schedule   Schedule @relation(fields: [scheduleId], references: [scheduleId])
+  user       User     @relation(fields: [userId], references: [userId])
+
+  @@id([scheduleId, userId], name: "commentCompositeId")
+}
