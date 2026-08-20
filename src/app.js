@@ -12,6 +12,8 @@ const { serveStatic } = require('@hono/node-server/serve-static');
 const { trimTrailingSlash } = require('hono/trailing-slash');
 const { githubAuth } = require('@hono/oauth-providers/github');
 const { getIronSession } = require('iron-session');
+const { PrismaClient } = require('@prisma/client');
+const prisma = new PrismaClient({ log: ['query'] });
 const layout = require('./layout');
 
 const indexRouter = require('./routes/index');
@@ -64,9 +66,33 @@ app.use('/auth/github', async (c, next) => {
 // GitHub 認証の後の処理
 app.get('/auth/github', async (c) => {
   const session = c.get('session');
-  session.user = c.get('user-github');
+  const githubUser = c.get('user-github');
+  session.user = {
+    id: githubUser.id,
+    login: githubUser.login
+  }
   await session.save();
-  return c.redirect('/');
+
+  // ユーザ情報をデータベースに保存
+  const userId = session.user.id;
+  const data = {
+    userId,
+    username: session.user.login,
+  };
+  await prisma.user.upsert({
+    where: { userId },
+    update: data,
+    create: data,
+  });
+
+  const loginFrom = getCookie(c, 'loginFrom');
+  // オープンリダイレクタ脆弱性対策
+  if (loginFrom && /^\/(?!\/)[\w\-./?=&%+#:]*$/.test(loginFrom)) {
+    deleteCookie(c, 'loginFrom');
+    return c.redirect(loginFrom);
+  } else {
+    return c.redirect('/');
+  }
 });
 
 // ルーティング
@@ -112,13 +138,4 @@ app.onError((error, c) => {
   );
 });
 
-  const loginFrom = getCookie(c, 'loginFrom');
-  // オープンリダイレクタ脆弱性対策
-  if (loginFrom && /^\/(?!\/)[\w\-./?=&%+#:]*$/.test(loginFrom)) {
-    deleteCookie(c, 'loginFrom');
-    return c.redirect(loginFrom);
-  } else {
-    return c.redirect('/');
-  }
-  
 module.exports = app;
